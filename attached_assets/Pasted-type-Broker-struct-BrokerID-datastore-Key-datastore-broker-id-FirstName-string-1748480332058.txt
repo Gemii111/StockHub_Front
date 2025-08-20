@@ -1,0 +1,51 @@
+type Broker struct {
+	BrokerID        *datastore.Key `datastore:"broker_id"`
+	FirstName       string         `datastore:"first_name" example:"John"`
+	LastName        string         `datastore:"last_name" example:"John"`
+	Age             int64          `datastore:"age"`
+	Gender          string         `datastore:"gender"`
+	UserName        string         `datastore:"userName"`
+	Email           string         `datastore:"email"`
+	PasswordHash    string         `datastore:"password,noindex"` // Do not index sensitive data
+	Salt            string         `datastore:"salt,noindex"`
+	Country         string         `datastore:"country" example:"Egypt"`
+	MobileNumber    string         `datastore:"mobile" example:"01002123141"`
+	TotalInvestment float64        `datastore:"totalInvestment"`
+	Holdings        []Holding      `datastore:"holdings"`
+}
+
+// Stock struct
+type Stock struct {
+	ID          int64   `datastore:"id"`
+	Symbol      string  `datastore:"symbol"`
+	CompanyName string  `datastore:"company_name"`
+	LatestPrice float64 `datastore:"latest_price,noindex"`
+}
+
+// Holding struct
+type Holding struct {
+	ID               *datastore.Key `json:"id" datastore:"__key__"`                // Auto-generated key
+	CompanyName      string         `json:"company_name" datastore:"company_name"` // title
+	Market           string         `json:"market" datastore:"market" example:"NASDAQ"`
+	StockSymbol      string         `json:"stock_symbol" datastore:"stock_symbol"` // Replacing StockID with StockSymbol
+	Quantity         int64          `json:"quantity" datastore:"quantity"`
+	BuyingPrice      float64        `json:"buying_price" datastore:"buying_price,noindex"`
+	LatestPrice      float64        `json:"latest_price" datastore:"latest_price" example:"150.75"`
+	TotalInvestment  float64        `json:"total_investment" datastore:"total_investment,noindex"` // AvgPrice * Quantity
+	CurrentValue     float64        `json:"current_value" datastore:"current_value,noindex"`       // Market price * Quantity
+	Profit           float64        `json:"profit" datastore:"profit,noindex"`                     // CurrentValue - TotalInvestment
+	ProfitPercent    float64        `json:"profit_percent" datastore:"profit_percent"`
+	Change           float64         `json:"change" datastore:"change"`
+	ChangePercentage float64         `json:"change_percentage" datastore:"change_percentage"`
+	Open             float64         `json:"open" datastore:"open"`
+	Close            float64         `json:"close" datastore:"close"`
+	High             float64         `json:"high" datastore:"high"`
+	Low              float64         `json:"low" datastore:"low"`
+	HistoricalHigh   float64         `json:"historical_high" datastore:"historical_high"`
+	HistoricalLow    float64         `json:"historical_low" datastore:"historical_low"`
+	Volume           float64         `json:"volume" datastore:"volume"`
+	Turnover         float64         `json:"turnover" datastore:"turnover"`
+	Status           string         `json:"status" datastore:"status"`
+
+	LastUpdated time.Time `json:"last_updated" datastore:"last_updated"` // Timestamp for tracking
+}
