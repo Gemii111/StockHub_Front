@@ -14,6 +14,7 @@ const translations = {
   'nav.portfolio': { en: 'Portfolio', ar: 'المحفظة' },
   'nav.markets': { en: 'Markets', ar: 'الأسواق' },
   'nav.trade': { en: 'Trade', ar: 'تداول' },
+  'nav.favorites': { en: 'Favorites', ar: 'المفضلة' },
   'search.placeholder': { en: 'Search stocks (e.g., AAPL, TSLA)', ar: 'البحث عن الأسهم (مثل: AAPL، TSLA)' },
   'portfolio.total_value': { en: 'Total Portfolio Value', ar: 'إجمالي قيمة المحفظة' },
   'portfolio.total_investment': { en: 'Total Investment', ar: 'إجمالي الاستثمار' },

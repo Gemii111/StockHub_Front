@@ -12,7 +12,7 @@ import {
 import { Search, Globe } from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
 import type { Company, SearchResult } from '@/types';
-import { nodeApi } from '@/lib/api';
+import { nodeApi, GO_BACKEND_URL } from '@/lib/api';
 import { getCompaniesCache, isCompaniesCacheStale, setCompaniesCache } from '@/lib/cache';
 
 // Market-specific mock data - replace with real API calls
@@ -103,22 +103,28 @@ export function SearchSection({ onStockSelect, isAuthenticated = false, onSignIn
   const searchRef = useRef<HTMLDivElement>(null);
   const { t } = useLanguage();
 
-  const markets = [
-    { value: 'EGX', label: 'Egypt (EGX)', flag: '🇪🇬' },
-    { value: 'TADAWUL', label: 'Saudi Arabia (TADAWUL)', flag: '🇸🇦' },
-    { value: 'ADX', label: 'UAE (ADX)', flag: '🇦🇪' }
-  ];
+  const marketMeta: Record<string, { label: string; flag: string }> = {
+    EGX: { label: 'Egypt (EGX)', flag: '🇪🇬' },
+    TADAWUL: { label: 'Saudi Arabia (TADAWUL)', flag: '🇸🇦' },
+    ADX: { label: 'UAE (ADX)', flag: '🇦🇪' },
+  };
+
+  const markets = (['EGX', 'TADAWUL', 'ADX'] as const).map((value) => ({
+    value,
+    label: marketMeta[value].label,
+    flag: marketMeta[value].flag,
+  }));
 
   // Seed companies cache from backend (Node) once
   useEffect(() => {
     const loadCompanies = async () => {
       try {
         const cached = getCompaniesCache();
-        if (cached && !isCompaniesCacheStale()) {
-          setCompanies(cached || []);
+        if (Array.isArray(cached) && cached.length > 0 && !isCompaniesCacheStale()) {
+          setCompanies(cached);
           return;
         }
-        const list = await nodeApi.getCompaniesCached();
+        const list = await nodeApi.getCompaniesCached(GO_BACKEND_URL);
         setCompanies(list);
       } catch (e) {
         // fallback: minimal mock
@@ -135,36 +141,34 @@ export function SearchSection({ onStockSelect, isAuthenticated = false, onSignIn
   }, []);
 
   useEffect(() => {
-    if (query.length > 0) {
-      const normalizedQuery = query.toLowerCase();
+    const normalizedQuery = query.toLowerCase();
 
-      console.log("Companies data:", companies);
+    const companiesList = Array.isArray(companies) ? companies : [];
 
-      const source: SearchResult[] = (Array.isArray(companies) ? companies : [])
-        .map((c: Company) => ({
-          symbol: c.symbol,
-          companyName: c.name,
-          market: c.market,
-          price: 0,
-          changePercentage: 0,
-        }));
+    // Build from backend companies only (no mock data)
+    const baseList: SearchResult[] = companiesList
+      .filter((c) => selectedMarket === 'EGX' || !c.market || c.market === selectedMarket)
+      .map((c: Company) => ({
+        symbol: c.symbol,
+        companyName: c.name || c.symbol,
+        market: c.market || selectedMarket,
+        price: 0,
+        changePercentage: 0,
+      }));
 
-      const filtered = source.filter(stock =>
-        stock.symbol.toLowerCase().includes(normalizedQuery) ||
-        stock.companyName.toLowerCase().includes(normalizedQuery)
-      );
-
-      console.log("Filtered results:", filtered);
-
-      // If no filtered results, set results to empty array instead of mockSearchResults
-      const using = filtered.length > 0 ? filtered : [];
-
-      setResults(using);
-      setShowResults(true);
-    } else {
+    if (normalizedQuery.length === 0) {
       setResults([]);
       setShowResults(false);
+      return;
     }
+
+    const filtered = baseList.filter((item) =>
+      item.symbol.toLowerCase().includes(normalizedQuery) ||
+      item.companyName.toLowerCase().includes(normalizedQuery)
+    );
+
+    setResults(filtered);
+    setShowResults(true);
   }, [query, selectedMarket, companies]);
 
   useEffect(() => {
@@ -227,6 +231,42 @@ export function SearchSection({ onStockSelect, isAuthenticated = false, onSignIn
               placeholder={`Search ${markets.find(m => m.value === selectedMarket)?.label} stocks...`}
               onFocus={() => query.length > 0 && setShowResults(true)}
             />
+            {showResults && (
+              <Card className="absolute top-full left-0 right-0 mt-2 shadow-lg z-50 search-dropdown rounded-xl border-2 border-gray-100">
+                {results.length > 0 ? (
+                  <CardContent className="p-0 max-h-60 overflow-y-auto">
+                    {results.map((stock) => (
+                      <div
+                        key={stock.symbol}
+                        className="px-6 py-4 hover:bg-gray-50 cursor-pointer border-b border-gray-100 last:border-b-0 transition-colors first:rounded-t-xl last:rounded-b-xl"
+                        onClick={() => handleStockSelect(stock)}
+                      >
+                        <div className="flex justify-between items-center">
+                          <div>
+                            <div className="font-semibold text-gray-900 text-lg">{stock.companyName}</div>
+                            <div className="text-sm text-gray-500 font-medium">{stock.symbol} • {stock.market}</div>
+                          </div>
+                          <div className="text-right">
+                            <div className="font-bold text-gray-900 text-lg">
+                              {stock.price ? `$${stock.price.toFixed(2)}` : ''}
+                            </div>
+                            <div className={`text-sm font-semibold ${
+                              (stock.changePercentage ?? 0) >= 0 ? 'text-profit' : 'text-loss'
+                            }`}>
+                              {stock.changePercentage ? `${stock.changePercentage >= 0 ? '+' : ''}${stock.changePercentage.toFixed(2)}%` : ''}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </CardContent>
+                ) : (
+                  <CardContent className="p-6 text-center text-gray-500">
+                    {t('search.no_results')}
+                  </CardContent>
+                )}
+              </Card>
+            )}
           </div>
         </div>
 
@@ -250,43 +290,7 @@ export function SearchSection({ onStockSelect, isAuthenticated = false, onSignIn
           </div>
         )}
 
-        {/* Search Results Dropdown */}
-        {showResults && (
-          <Card className="absolute top-full left-0 right-0 mt-2 shadow-lg z-50 search-dropdown rounded-xl border-2 border-gray-100">
-            {results.length > 0 ? (
-              <CardContent className="p-0 max-h-60 overflow-y-auto">
-                {results.map((stock) => (
-                  <div
-                    key={stock.symbol}
-                    className="px-6 py-4 hover:bg-gray-50 cursor-pointer border-b border-gray-100 last:border-b-0 transition-colors first:rounded-t-xl last:rounded-b-xl"
-                    onClick={() => handleStockSelect(stock)}
-                  >
-                    <div className="flex justify-between items-center">
-                      <div>
-                        <div className="font-semibold text-gray-900 text-lg">{stock.companyName}</div>
-                        <div className="text-sm text-gray-500 font-medium">{stock.symbol} • {stock.market}</div>
-                      </div>
-                      <div className="text-right">
-                        <div className="font-bold text-gray-900 text-lg">
-                          {stock.price ? `$${stock.price.toFixed(2)}` : ''}
-                        </div>
-                        <div className={`text-sm font-semibold ${
-                          (stock.changePercentage ?? 0) >= 0 ? 'text-profit' : 'text-loss'
-                        }`}>
-                          {stock.changePercentage ? `${stock.changePercentage >= 0 ? '+' : ''}${stock.changePercentage.toFixed(2)}%` : ''}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </CardContent>
-            ) : (
-              <CardContent className="p-6 text-center text-gray-500">
-                {t('search.no_results')}
-              </CardContent>
-            )}
-          </Card>
-        )}
+        
       </div>
     </div>
   );

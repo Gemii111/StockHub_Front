@@ -1,6 +1,52 @@
 import type { Express, Request, Response } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+type RawCompany = {
+  symbol?: string;
+  ticker?: string;
+  companyName?: string;
+  company_name?: string;
+  name?: string;
+  market?: string;
+  exchange?: string;
+};
+
+type Company = { symbol: string; name: string; market: string };
+
+function normalizeCompany(raw: RawCompany): Company | null {
+  const symbol = (raw.symbol || raw.ticker || "").toString().trim();
+  const name = (raw.name || raw.companyName || raw.company_name || "").toString().trim();
+  const market = (raw.market || raw.exchange || "").toString().trim();
+  if (!symbol || !name) return null;
+  return { symbol, name, market };
+}
+
+function loadCompaniesFromFile(): Company[] | null {
+  const candidateFiles = [
+    path.resolve(__dirname, "..", "shared", "companies.json"),
+    path.resolve(__dirname, "..", "attached_assets", "companies.json"),
+  ];
+
+  for (const filePath of candidateFiles) {
+    try {
+      if (!fs.existsSync(filePath)) continue;
+      const raw = fs.readFileSync(filePath, "utf-8");
+      const json = JSON.parse(raw) as any;
+      const rawList: any[] = Array.isArray(json) ? json : (json?.companies ?? json?.rows ?? []);
+      const list: Company[] = rawList
+        .map((c) => normalizeCompany(c))
+        .filter((c): c is Company => Boolean(c));
+      if (list.length > 0) return list;
+    } catch {}
+  }
+  return null;
+}
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // put application routes here
@@ -124,22 +170,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Companies list endpoint for autocomplete seed data
   app.get('/companies', async (_req: Request, res: Response) => {
     try {
-      const companies = [
-        // EGX
-        { symbol: 'COMI', companyName: 'Commercial International Bank', market: 'EGX' },
-        { symbol: 'HRHO', companyName: 'EFG Hermes Holding', market: 'EGX' },
-        { symbol: 'TMGH', companyName: 'Talaat Moustafa Group', market: 'EGX' },
-        { symbol: 'EAST.CA', companyName: 'Eastern Company', market: 'EGX' },
-        { symbol: 'FWRY', companyName: 'Fawry Banking', market: 'EGX' },
-        // TADAWUL
-        { symbol: 'SABIC', companyName: 'Saudi Basic Industries Corp', market: 'TADAWUL' },
-        { symbol: 'ARAMCO', companyName: 'Saudi Aramco', market: 'TADAWUL' },
-        // ADX
-        { symbol: 'ADCB', companyName: 'Abu Dhabi Commercial Bank', market: 'ADX' },
-        { symbol: 'ETISALAT', companyName: 'Emirates Telecommunications', market: 'ADX' },
-      ];
+      const fileCompanies = loadCompaniesFromFile();
+      if (fileCompanies && fileCompanies.length > 0) {
+        return res.json({ companies: fileCompanies });
+      }
 
-      res.json({ companies });
+      // Fallback sample when no dataset file is provided
+      const fallback: Company[] = [
+        { symbol: 'COMI', name: 'Commercial International Bank', market: 'EGX' },
+        { symbol: 'HRHO', name: 'EFG Hermes Holding', market: 'EGX' },
+        { symbol: 'TMGH', name: 'Talaat Moustafa Group', market: 'EGX' },
+        { symbol: 'EAST.CA', name: 'Eastern Company', market: 'EGX' },
+        { symbol: 'FWRY', name: 'Fawry Banking', market: 'EGX' },
+        { symbol: 'SABIC', name: 'Saudi Basic Industries Corp', market: 'TADAWUL' },
+        { symbol: 'ARAMCO', name: 'Saudi Aramco', market: 'TADAWUL' },
+        { symbol: 'ADCB', name: 'Abu Dhabi Commercial Bank', market: 'ADX' },
+        { symbol: 'ETISALAT', name: 'Emirates Telecommunications', market: 'ADX' },
+      ];
+      res.json({ companies: fallback });
     } catch (error) {
       res.status(500).json({ error: 'Failed to load companies' });
     }

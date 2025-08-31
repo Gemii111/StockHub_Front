@@ -25,11 +25,12 @@ export function AuthModal({ open, onOpenChange }: AuthModalProps) {
   const { toast } = useToast();
   const [, setLocation] = useLocation();
   const [isLoading, setIsLoading] = useState(false);
-  const [formData, setFormData] = useState({
+  const initialForm = {
     email: '',
     password: '',
     rememberMe: false
-  });
+  };
+  const [formData, setFormData] = useState(initialForm);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -212,7 +213,16 @@ export function AuthModal({ open, onOpenChange }: AuthModalProps) {
 
             <div className="text-center">
               <span className="text-sm text-gray-600">{t('auth.no_account')} </span>
-              <Button variant="link" className="px-0 text-primary font-medium">
+              <Button
+                variant="link"
+                className="px-0 text-primary font-medium"
+                onClick={() => {
+                  setFormData(initialForm);
+                  setIsLoading(false);
+                  onOpenChange(false);
+                  setLocation('/signup');
+                }}
+              >
                 {t('auth.sign_up')}
               </Button>
             </div>

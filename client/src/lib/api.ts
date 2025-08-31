@@ -40,13 +40,18 @@ export interface SignupRequest {
   password: string;
   firstName: string;
   lastName: string;
-  brokerId: string;
+  age: number;
+  gender: string;
+  country: string;
+  mobileNumber: string;
+  holdings: Holding[];
 }
 
 export interface LoginResponse {
   access_token: string;
   refresh_token: string;
-  broker: Broker;
+  broker_id: string;
+  name: string;
 }
 
 export interface RefreshTokenResponse {
@@ -67,21 +72,47 @@ function getAuthHeaders(): HeadersInit {
 export const goApi = {
   // Public endpoints
   async signup(data: SignupRequest): Promise<Broker> {
+    console.log('Making signup request to:', `${GO_BACKEND_URL}/signup`);
+    console.log('Signup data being sent:', JSON.stringify(data, null, 2));
+    
     const response = await fetch(`${GO_BACKEND_URL}/signup`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
     });
-    return response.json();
+    
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error('Signup response error:', response.status, response.statusText);
+      console.error('Error response body:', errorText);
+      throw new Error(`Signup failed: ${response.status} ${response.statusText} - ${errorText}`);
+    }
+    
+    const responseData = await response.json();
+    console.log('Signup response data:', responseData);
+    return responseData;
   },
 
   async login(data: LoginRequest): Promise<LoginResponse> {
+    console.log('Making login request to:', `${GO_BACKEND_URL}/login`);
+    console.log('Login data being sent:', JSON.stringify(data, null, 2));
+    
     const response = await fetch(`${GO_BACKEND_URL}/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
     });
-    return response.json();
+    
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error('Login response error:', response.status, response.statusText);
+      console.error('Error response body:', errorText);
+      throw new Error(`Login failed: ${response.status} ${response.statusText} - ${errorText}`);
+    }
+    
+    const responseData = await response.json();
+    console.log('Login response data:', responseData);
+    return responseData;
   },
 
   async refreshToken(): Promise<{ accessToken: string }> {
@@ -204,10 +235,16 @@ export const goApi = {
   },
 };
 
-// Node backend for companies list (maps Go struct {name, market, symbol} -> {companyName, market, symbol})
+// Node backend for companies list (maps server payload -> {name, market, symbol})
+function resolveNodeBaseUrl(baseUrl?: string): string {
+  if (baseUrl) return baseUrl;
+  if (typeof window !== 'undefined' && window.location?.origin) return window.location.origin;
+  return GO_BACKEND_URL;
+}
+
 export const nodeApi = {
-  async fetchCompanies(baseUrl: string = GO_BACKEND_URL): Promise<Company[]> {
-    const url = `${baseUrl}/companies`;
+  async fetchCompanies(baseUrl?: string): Promise<Company[]> {
+    const url = `${resolveNodeBaseUrl(baseUrl)}/companies`;
     const response = await fetch(url, {
       method: 'GET',
       headers: { 'Content-Type': 'application/json' },
@@ -216,21 +253,62 @@ export const nodeApi = {
 
     const data = await response.json();
 
-    const rawList: any[] =
-      Array.isArray(data) ? data : (data?.companies ?? data?.rows ?? []);
+    // Try to resolve array payload from various common wrappers
+    const tryArrays: any[] = [
+      data,
+      data?.companies,
+      data?.Companies,
+      data?.data,
+      data?.Data,
+      data?.result,
+      data?.results,
+      data?.items,
+      data?.Items,
+      data?.rows,
+      data?.Rows,
+    ];
+    let rawList: any[] | null = null;
+    for (const candidate of tryArrays) {
+      if (Array.isArray(candidate) && candidate.length >= 0) {
+        rawList = candidate;
+        break;
+      }
+    }
+    if (!rawList) rawList = [];
 
-    const companies: Company[] = rawList.map((c) => ({
-      symbol: c.symbol,
-      name: c.name ,
-      market: c.market ?? '',
-    }));
-    setCompaniesCache(companies);
+    // Helper to read keys case-insensitively
+    const getKey = (obj: any, keys: string[]): any => {
+      if (!obj || typeof obj !== 'object') return undefined;
+      const lowerMap: Record<string, any> = Object.create(null);
+      for (const k of Object.keys(obj)) lowerMap[k.toLowerCase()] = obj[k];
+      for (const k of keys) {
+        const val = lowerMap[k.toLowerCase()];
+        if (val !== undefined) return val;
+      }
+      return undefined;
+    };
+
+    const companies: Company[] = rawList
+      .map((c) => {
+        const symbol = getKey(c, ['symbol', 'ticker', 'stock_symbol', 'code']);
+        const name = getKey(c, ['name', 'companyName', 'company_name']);
+        const market = getKey(c, ['market', 'exchange']);
+        if (!symbol || !name) return null;
+        return {
+          symbol: String(symbol),
+          name: String(name),
+          market: market ? String(market) : '',
+        } as Company;
+      })
+      .filter((c): c is Company => Boolean(c));
+
+    if (companies.length > 0) setCompaniesCache(companies);
     return companies;
   },
 
-  async getCompaniesCached(baseUrl: string = GO_BACKEND_URL): Promise<Company[]> {
+  async getCompaniesCached(baseUrl?: string): Promise<Company[]> {
     const cached = getCompaniesCache();
-    if (cached && !isCompaniesCacheStale()) return cached;
+    if (Array.isArray(cached) && cached.length > 0 && !isCompaniesCacheStale()) return cached;
     return this.fetchCompanies(baseUrl);
   },
 };

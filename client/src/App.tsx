@@ -15,8 +15,10 @@ import Markets from "@/pages/markets";
 import Trading from "@/pages/trading";
 import Profile from "@/pages/profile";
 import Favorites from "@/pages/favorites";
+import SignupPage from "@/pages/signup";
 import { LoadingProvider, useLoading } from "@/hooks/useLoading";
 import { LoadingPage } from "@/components/LoadingPage";
+import HoldingsSetupPage from "@/pages/holdings-setup";
 
 function RouterComponent() {
   const { isLoading, loadingMessage } = useLoading();
@@ -34,6 +36,8 @@ function RouterComponent() {
       <Route path="/trading" component={Trading} />
       <Route path="/profile" component={Profile} />
       <Route path="/favorites" component={Favorites} />
+      <Route path="/holdings-setup" component={HoldingsSetupPage} />
+      <Route path="/signup" component={SignupPage} />
       <Route component={NotFound} />
     </Switch>
   );
